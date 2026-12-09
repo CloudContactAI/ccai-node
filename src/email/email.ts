@@ -59,6 +59,32 @@ export type EmailResponse = {
 };
 
 /**
+ * A sender the client can send single emails from (see {@link Email.getSenders})
+ */
+export type EmailSender = {
+  senderEmail: string;
+  senderName?: string | null;
+  replyEmail?: string | null;
+  /** True for the client's default sender, which is used when no sender is given */
+  default: boolean;
+};
+
+/**
+ * The email saved by {@link Email.sendToContact}: it is queued (PENDING), not sent yet
+ */
+export type EmailContactResponse = {
+  messageId: number;
+  campaignId: number;
+  contactId: string;
+  email: string;
+  subject: string;
+  senderEmail: string;
+  senderName?: string | null;
+  replyEmail?: string | null;
+  status: string;
+};
+
+/**
  * Optional settings for email operations
  */
 export type EmailOptions = {
@@ -203,6 +229,54 @@ export class Email {
 
       throw error;
     }
+  }
+
+  /**
+   * Send one email to one existing contact, without creating a campaign.
+   * The subject and the message can include personalization tags such as ${firstName}. The message is HTML and
+   * can't include an unsubscribe link. The sender, when given, must be one of the client's senders (see
+   * {@link Email.getSenders}); without it the client's default sender is used.
+   * @param contactId - The id of an existing contact
+   * @param subject - Email subject line
+   * @param message - The HTML message content
+   * @param senderEmail - Optional sender's email address
+   * @param senderName - Optional sender's display name, for this email only
+   * @param replyEmail - Optional reply-to email address, for this email only
+   * @returns Promise resolving to the email that was saved, queued as PENDING
+   * @throws Error with the API's status and body when the request is refused: 404 (unknown contact), 400 (no
+   * email address, unsubscribed, bounced, marked as spam, no email provider, unknown sender, unsubscribe link),
+   * 403 (untrusted account) or 423 (account locked from sending today)
+   */
+  async sendToContact(
+    contactId: string,
+    subject: string,
+    message: string,
+    senderEmail?: string,
+    senderName?: string,
+    replyEmail?: string
+  ): Promise<EmailContactResponse> {
+    if (!contactId) throw new Error('Contact ID is required');
+    if (!subject) throw new Error('Subject is required');
+    if (!message) throw new Error('Message content is required');
+
+    const body: Record<string, string> = { subject, message };
+    if (senderEmail) body.senderEmail = senderEmail;
+    if (senderName) body.senderName = senderName;
+    if (replyEmail) body.replyEmail = replyEmail;
+
+    return this.makeEmailRequest<EmailContactResponse>(
+      'POST',
+      `/contacts/${encodeURIComponent(contactId)}/send`,
+      body
+    );
+  }
+
+  /**
+   * The senders the client can send single emails from, the default one first
+   * @returns Promise resolving to the senders; empty when the client has no email provider
+   */
+  async getSenders(): Promise<EmailSender[]> {
+    return this.makeEmailRequest<EmailSender[]>('GET', '/contacts/senders');
   }
 
   /**

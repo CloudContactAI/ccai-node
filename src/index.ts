@@ -28,11 +28,18 @@ import type {
 import { Contact } from './contact/contact';
 import type { SetDoNotTextResponse } from './contact/contact';
 import { Email } from './email/email';
-import type { EmailAccount, EmailCampaign, EmailOptions, EmailResponse } from './email/email';
+import type {
+  EmailAccount,
+  EmailCampaign,
+  EmailContactResponse,
+  EmailOptions,
+  EmailResponse,
+  EmailSender,
+} from './email/email';
 import { MMS } from './sms/mms';
 import type { SignedUrlResponse } from './sms/mms';
 import { SMS } from './sms/sms';
-import type { SMSCampaign, SMSOptions, SMSResponse } from './sms/sms';
+import type { SMSCampaign, SMSContactMessage, SMSOptions, SMSResponse } from './sms/sms';
 import { createWebhookHandler } from './webhook/nextjs';
 import type { WebhookHandlerOptions } from './webhook/nextjs';
 import type { WebhookConfig, WebhookEvent } from './webhook/types';
@@ -60,10 +67,13 @@ export type {
   CCAIConfig,
   SMSCampaign,
   SMSResponse,
+  SMSContactMessage,
   SMSOptions,
   SignedUrlResponse,
   EmailCampaign,
   EmailResponse,
+  EmailContactResponse,
+  EmailSender,
   EmailOptions,
   EmailAccount,
   WebhookConfig,

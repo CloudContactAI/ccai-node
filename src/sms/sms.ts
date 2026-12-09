@@ -28,6 +28,17 @@ export type SMSResponse = {
   [key: string]: unknown;
 };
 
+/**
+ * The message saved by {@link SMS.sendToContact}: the SMS is queued (PENDING), not delivered yet.
+ */
+export type SMSContactMessage = {
+  id?: number;
+  status?: string;
+  message?: string;
+  segments?: number;
+  [key: string]: unknown;
+};
+
 export type SMSOptions = {
   /**
    * Optional timeout in milliseconds
@@ -173,6 +184,37 @@ export class SMS {
     };
 
     return this.send([account], message, title, senderPhone, options);
+  }
+
+  /**
+   * Send one SMS (or MMS, with a pictureFileKey) to one existing contact, without creating a campaign.
+   * The message goes out from the number the contact already texts with, so the conversation continues there.
+   * The contact's id is the one the contact endpoints return; a contact's userClientId also works.
+   * @param contactId - The id of an existing contact
+   * @param message - The message to send (can include ${firstName} and ${lastName} variables)
+   * @param pictureFileKey - Optional file key of an uploaded image, to send an MMS (see MMS.getSignedUploadUrl)
+   * @returns Promise resolving to the message that was sent, queued as PENDING
+   * @throws Error with the API's status and body when the request is refused: 404 (unknown contact),
+   * 400 (no phone number, do-not-text, untrusted account) or 426 (plan limit)
+   */
+  async sendToContact(
+    contactId: string,
+    message: string,
+    pictureFileKey?: string
+  ): Promise<SMSContactMessage> {
+    if (!contactId) throw new Error('Contact ID is required');
+    if (!message) throw new Error('Message is required');
+
+    const body: { message: string; pictureFileKey?: string } = { message };
+    if (pictureFileKey) {
+      body.pictureFileKey = pictureFileKey;
+    }
+
+    return this.ccai.request<SMSContactMessage>(
+      'post',
+      `/v2/messages/contact/${encodeURIComponent(contactId)}/send`,
+      body
+    );
   }
 
   /**

@@ -177,6 +177,55 @@ describe('SMS Service', () => {
     });
   });
 
+  describe('sendToContact()', () => {
+    const queued = { id: 98231, status: 'PENDING', message: 'Hi Jane', segments: 1 };
+
+    it('should post the message to the contact send endpoint and return the sent message', async () => {
+      mockRequest.mockResolvedValue(queued);
+
+      const result = await sms.sendToContact('c7f1', 'Hi Jane');
+
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledWith('post', '/v2/messages/contact/c7f1/send', {
+        message: 'Hi Jane',
+      });
+      expect(result).toEqual(queued);
+    });
+
+    it('should send the pictureFileKey to make an MMS', async () => {
+      mockRequest.mockResolvedValue(queued);
+
+      await sms.sendToContact('c7f1', 'Look', 'clients/1/cat.png');
+
+      expect(mockRequest).toHaveBeenCalledWith('post', '/v2/messages/contact/c7f1/send', {
+        message: 'Look',
+        pictureFileKey: 'clients/1/cat.png',
+      });
+    });
+
+    it('should encode the contact id in the path', async () => {
+      await sms.sendToContact('a b/c', 'Hi');
+
+      expect(mockRequest).toHaveBeenCalledWith(
+        'post',
+        '/v2/messages/contact/a%20b%2Fc/send',
+        expect.anything()
+      );
+    });
+
+    it('should not call the API without a contact id or a message', async () => {
+      await expect(sms.sendToContact('', 'Hi')).rejects.toThrow('Contact ID is required');
+      await expect(sms.sendToContact('c7f1', '')).rejects.toThrow('Message is required');
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it('should raise the error the API answers with (unknown contact, no phone, plan limit)', async () => {
+      mockRequest.mockRejectedValue(new Error('API Error: 404 - {"message":"Contact not found."}'));
+
+      await expect(sms.sendToContact('missing', 'Hi')).rejects.toThrow('API Error: 404');
+    });
+  });
+
   describe('sendWithTemplate()', () => {
     it('should send SMS with templateId and empty message', async () => {
       const result = await sms.sendWithTemplate([validAccount], 12345, 'Template Campaign');

@@ -60,6 +60,28 @@ ccai.sms.sendSingle(
   .catch(error => console.error('Error:', error));
 ```
 
+#### Send one SMS to an existing contact
+
+`sendToContact` texts one existing contact without creating a campaign. The message goes out from the number the
+contact already texts with, so the conversation continues there. Use the contact's id (a `userClientId` also works).
+The SMS is queued with status `PENDING`; it is not delivered yet. Add the file key of an uploaded image
+(see [MMS](#mms)) to send an MMS.
+
+```typescript
+const sent = await ccai.sms.sendToContact(
+  'CONTACT-ID',
+  'Hi ${firstName}, your table is ready!'
+);
+console.log(sent.id, sent.status); // 98231 PENDING
+
+// As an MMS
+await ccai.sms.sendToContact('CONTACT-ID', 'Here is the menu', 'YOUR-CLIENT-ID/campaign/menu.jpg');
+```
+
+It throws an `Error` that starts with `API Error: <status> - <body>` when the request is refused: `404` for an unknown
+contact, `400` for a contact without a phone number, marked do-not-text, or an untrusted account, and `426` when the
+plan's limit is exceeded. `sendSingle` is unchanged: it creates a campaign with one recipient.
+
 ### SMS — Template-Controlled Accounts
 
 If an account has been configured to enforce template-only messaging, all campaigns must reference a pre-approved template ID. Sending a free-text message to such an account will result in a `422` error.
@@ -340,6 +362,35 @@ const campaignResponse = await ccai.email.send(
 );
 console.log('Campaign sent:', campaignResponse);
 ```
+
+#### Send one email to an existing contact
+
+`sendToContact` emails one existing contact without creating a campaign, and `getSenders` lists the senders the
+client can send from (the default one first; empty when the client has no email provider). The email is queued with
+status `PENDING`; it is not sent yet. The subject and the message (HTML) can use personalization tags such as
+`${firstName}`, and the message can't include an unsubscribe link. Without `senderEmail` the client's default sender
+is used; the sender name and the reply-to are the sender's own unless you pass them, for that email only.
+
+```typescript
+const senders = await ccai.email.getSenders();
+// [{ senderEmail: 'support@acme.com', senderName: 'Acme Support', replyEmail: 'help@acme.com', default: true }, ...]
+
+const sent = await ccai.email.sendToContact(
+  'CONTACT-ID',
+  'Your appointment on Friday',
+  '<p>Hi ${firstName}, we look forward to seeing you on Friday.</p>',
+  'support@acme.com',   // senderEmail (optional, one of the client's senders)
+  'Acme Support',       // senderName  (optional)
+  'help@acme.com'       // replyEmail  (optional)
+);
+console.log(sent.messageId, sent.status); // 98231 PENDING
+```
+
+It throws an `Error` that starts with `API Error: <status> - <body>` when the request is refused: `404` for an unknown
+contact; `400` for a contact without an email address, unsubscribed, with a bounced or spam-marked address, a client
+without an email provider, a sender that isn't one of the client's, or an unsubscribe link; `403` for an untrusted
+account; `423` when the account is locked from sending today. `sendSingle` is unchanged: it creates a campaign with
+one recipient.
 
 ### Contact
 
@@ -824,6 +875,7 @@ This project includes a `.gitignore` file that excludes:
 - Send SMS to single or multiple recipients
 - Send MMS with images (automatic upload to S3)
 - Send Email campaigns with HTML content to single or multiple recipients
+- Send one SMS, MMS or email to an existing contact without a campaign (`sendToContact`), and list the client's email senders (`getSenders`)
 - Brand registration and management for TCR verification
 - Campaign registration and management for TCR carrier vetting
 - Manage contact opt-out preferences (setDoNotText)
