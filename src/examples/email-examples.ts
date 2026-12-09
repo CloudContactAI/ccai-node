@@ -198,9 +198,42 @@ async function sendHtmlTemplateEmail() {
   }
 }
 
+/**
+ * Example 5: Send one email to an existing contact, without creating a campaign
+ */
+async function sendEmailToContact() {
+  try {
+    // The senders the client can use; the default one comes first
+    const senders = await ccai.email.getSenders();
+    console.log('Senders:', senders);
+
+    // The id of an existing contact, as the contact endpoints return it
+    const contactId = process.env.CCAI_TEST_CONTACT_ID || '';
+
+    // Without a sender the client's default sender is used; the name and the reply-to are the sender's own
+    // unless given here, for this email only
+    const response = await ccai.email.sendToContact(
+      contactId,
+      'Your appointment on Friday',
+      '<p>Hi ${firstName}, we look forward to seeing you on Friday.</p>',
+      senders[0]?.senderEmail,
+      'Your Company Support',
+      'help@yourcompany.com'
+    );
+
+    // The email is queued: its status is PENDING until it is sent
+    console.log(`Email ${response.messageId} to ${response.email}: ${response.status}`);
+  } catch (error) {
+    // 404 unknown contact; 400 no email address, unsubscribed, bounced, spam, no provider, unknown sender;
+    // 403 untrusted account; 423 account locked from sending today
+    console.error('Error sending email to contact:', error);
+  }
+}
+
 // Run the examples
 // Uncomment the example you want to run
 sendSingleEmail();
 sendEmailCampaign();
 scheduleEmailCampaign();
 sendHtmlTemplateEmail();
+sendEmailToContact();

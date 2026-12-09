@@ -1,8 +1,8 @@
 /**
- * Node.js SDK integration tests — 54 tests
+ * Node.js SDK integration tests — 58 tests
  * Covers: SMS (1-6), MMS (7-17), Email (18-22), Webhook (23-29), Contact (30-31),
  * Brands (32-36), Campaigns (37-42), ContactValidator (43-46), Negative cases (47-52),
- * SMS Templates (53-54)
+ * SMS Templates (53-54), Contact sends (55-58)
  *
  * Test results use three states:
  *   PASS — the test ran and all assertions held
@@ -166,6 +166,9 @@ async function main(): Promise<void> {
   const firstName3 = process.env.CCAI_TEST_FIRST_NAME_3!;
   const lastName3 = process.env.CCAI_TEST_LAST_NAME_3!;
   const templateId = Number(process.env.CCAI_TEST_TEMPLATE_ID);
+  // Optional: the id of an existing contact of the client with a phone number and an email address (the contact
+  // sends, 55-58, are skipped without it)
+  const contactId = process.env.CCAI_TEST_CONTACT_ID;
 
   // Unique per-run suffix so parallel SDK runs don't collide on the same webhook URL
   const runId = `node-${Date.now().toString(36)}`;
@@ -865,6 +868,52 @@ async function main(): Promise<void> {
     await run('54 SMS.sendSingleWithTemplate', async () => {
       const resp = await client.sms.sendSingleWithTemplate(firstName1, lastName1, phone1, templateId, 'Node Single Template Test');
       assertSendResponse(resp);
+    });
+
+    console.log('\n--- Contact sends (SMS, MMS and email to an existing contact) ---');
+
+    // 55 — SMS.sendToContact
+    await run('55 SMS.sendToContact', async () => {
+      if (!contactId) skip('CCAI_TEST_CONTACT_ID is not set');
+      const resp = await client.sms.sendToContact(contactId, 'Hello from Node SDK, to a contact!');
+      assert(resp?.id, 'expected the sent message to have an id');
+      assert(resp?.status === 'PENDING', `expected the SMS to be queued as PENDING, got ${resp?.status}`);
+    });
+
+    // 56 — SMS.sendToContact with an image (MMS), using the file uploaded in test 08
+    await run('56 SMS.sendToContact (MMS)', async () => {
+      if (!contactId) skip('CCAI_TEST_CONTACT_ID is not set');
+      if (!signedUrlResp) skip('dependency test 07 failed');
+      if (!uploadOk) skip('dependency test 08 failed');
+      const resp = await client.sms.sendToContact(contactId, 'MMS from Node SDK, to a contact!', signedUrlResp.fileKey);
+      assert(resp?.id, 'expected the sent message to have an id');
+    });
+
+    // 57 — Email.getSenders
+    let defaultSender: string | undefined;
+    await run('57 Email.getSenders', async () => {
+      const senders = await client.email.getSenders();
+      assert(Array.isArray(senders), 'expected a list of senders');
+      assert(senders.length > 0, 'expected the client to have at least one sender');
+      assert(senders[0].default === true, 'expected the default sender first');
+      defaultSender = senders[0].senderEmail;
+    });
+
+    // 58 — Email.sendToContact
+    await run('58 Email.sendToContact', async () => {
+      if (!contactId) skip('CCAI_TEST_CONTACT_ID is not set');
+      if (!defaultSender) skip('dependency test 57 failed');
+      const resp = await client.email.sendToContact(
+        contactId,
+        'Node SDK contact email',
+        '<p>Hello ${firstName}, from Node SDK!</p>',
+        defaultSender,
+        senderName,
+        replyEmail
+      );
+      assert(resp?.messageId, 'expected the saved email to have a messageId');
+      assert(resp?.status === 'PENDING', `expected the email to be queued as PENDING, got ${resp?.status}`);
+      assert(resp?.senderEmail === defaultSender, `expected sender ${defaultSender}, got ${resp?.senderEmail}`);
     });
   } finally {
     // ── Cleanup ─────────────────────────────────────────────────────────────────

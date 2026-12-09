@@ -65,6 +65,27 @@ async function sendMessages() {
   }
 }
 
+/**
+ * Example of sending one SMS to an existing contact, without creating a campaign
+ */
+export async function sendToContact() {
+  // The id of an existing contact, as the contact endpoints return it
+  const contactId = process.env.CCAI_TEST_CONTACT_ID || '';
+
+  // The message goes out from the number the contact already texts with
+  const sent = await ccai.sms.sendToContact(contactId, 'Hi ${firstName}, your table is ready!');
+  // The SMS is queued: its status is PENDING until it is sent
+  console.log(`SMS ${sent.id}: ${sent.status}`);
+
+  // With the file key of an uploaded image (see ccai.mms.getSignedUploadUrl) it is sent as an MMS
+  const mms = await ccai.sms.sendToContact(
+    contactId,
+    'Here is the menu',
+    'YOUR-CLIENT-ID/campaign/menu.jpg'
+  );
+  console.log(`MMS ${mms.id}: ${mms.status}`);
+}
+
 // Execute the async function
 sendMessages()
   .then((results) => {

@@ -486,4 +486,144 @@ describe('Email Service', () => {
       expect(result.responseId).toBe('resp-id-xyz');
     });
   });
+
+  describe('sendToContact()', () => {
+    const queued = {
+      messageId: 98231,
+      campaignId: 4410,
+      contactId: 'c7f1',
+      email: 'jane@example.com',
+      subject: 'Your appointment on Friday',
+      senderEmail: 'support@acme.com',
+      senderName: 'Acme Support',
+      replyEmail: 'help@acme.com',
+      status: 'PENDING',
+    };
+
+    it('should post to the contact send endpoint with the email base URL and headers', async () => {
+      mockCustomRequest.mockResolvedValue(queued);
+
+      const result = await email.sendToContact(
+        'c7f1',
+        'Your appointment on Friday',
+        '<p>Hi ${firstName}</p>'
+      );
+
+      expect(mockCustomRequest).toHaveBeenCalledTimes(1);
+      expect(mockCustomRequest).toHaveBeenCalledWith(
+        'POST',
+        '/contacts/c7f1/send',
+        { subject: 'Your appointment on Friday', message: '<p>Hi ${firstName}</p>' },
+        'https://email-campaigns.cloudcontactai.com/api/v1',
+        { AccountId: 'client-123', ClientId: 'client-123' }
+      );
+      expect(result).toEqual(queued);
+    });
+
+    it('should send the sender, name and reply-to only when given', async () => {
+      mockCustomRequest.mockResolvedValue(queued);
+
+      await email.sendToContact(
+        'c7f1',
+        'Subject',
+        '<p>Hi</p>',
+        'support@acme.com',
+        'Acme Support',
+        'help@acme.com'
+      );
+
+      expect(mockCustomRequest).toHaveBeenCalledWith(
+        'POST',
+        '/contacts/c7f1/send',
+        {
+          subject: 'Subject',
+          message: '<p>Hi</p>',
+          senderEmail: 'support@acme.com',
+          senderName: 'Acme Support',
+          replyEmail: 'help@acme.com',
+        },
+        expect.any(String),
+        expect.any(Object)
+      );
+    });
+
+    it('should encode the contact id in the path', async () => {
+      await email.sendToContact('a b/c', 'Subject', '<p>Hi</p>');
+
+      expect(mockCustomRequest).toHaveBeenCalledWith(
+        'POST',
+        '/contacts/a%20b%2Fc/send',
+        expect.anything(),
+        expect.any(String),
+        expect.any(Object)
+      );
+    });
+
+    it('should not call the API without a contact id, a subject or a message', async () => {
+      await expect(email.sendToContact('', 'Subject', '<p>Hi</p>')).rejects.toThrow(
+        'Contact ID is required'
+      );
+      await expect(email.sendToContact('c7f1', '', '<p>Hi</p>')).rejects.toThrow(
+        'Subject is required'
+      );
+      await expect(email.sendToContact('c7f1', 'Subject', '')).rejects.toThrow(
+        'Message content is required'
+      );
+      expect(mockCustomRequest).not.toHaveBeenCalled();
+    });
+
+    it('should raise the error the API answers with (unsubscribed, untrusted, locked)', async () => {
+      mockCustomRequest.mockRejectedValue(
+        new Error('API Error: 400 - {"message":"This contact unsubscribed from emails."}')
+      );
+
+      await expect(email.sendToContact('c7f1', 'Subject', '<p>Hi</p>')).rejects.toThrow(
+        'This contact unsubscribed from emails.'
+      );
+    });
+  });
+
+  describe('getSenders()', () => {
+    it('should get the senders from the email base URL and return them', async () => {
+      const senders = [
+        {
+          senderEmail: 'support@acme.com',
+          senderName: 'Acme Support',
+          replyEmail: 'help@acme.com',
+          default: true,
+        },
+        {
+          senderEmail: 'sales@acme.com',
+          senderName: 'Acme Sales',
+          replyEmail: 'sales@acme.com',
+          default: false,
+        },
+      ];
+      mockCustomRequest.mockResolvedValue(senders);
+
+      const result = await email.getSenders();
+
+      expect(mockCustomRequest).toHaveBeenCalledTimes(1);
+      expect(mockCustomRequest).toHaveBeenCalledWith(
+        'GET',
+        '/contacts/senders',
+        undefined,
+        'https://email-campaigns.cloudcontactai.com/api/v1',
+        { AccountId: 'client-123', ClientId: 'client-123' }
+      );
+      expect(result).toEqual(senders);
+    });
+
+    it('should return an empty list for a client without an email provider', async () => {
+      mockCustomRequest.mockResolvedValue([]);
+
+      expect(await email.getSenders()).toEqual([]);
+    });
+
+    it('should raise the error the API answers with', async () => {
+      mockCustomRequest.mockRejectedValue(new Error('API Error: 401 - {}'));
+
+      await expect(email.getSenders()).rejects.toThrow('API Error: 401');
+    });
+  });
 });
